@@ -1,3 +1,28 @@
 spring:
   application:
-    name: ElasticSearchBook
+    name: bookstore-service
+
+  r2dbc:
+    url: r2dbc:postgresql://${infrastructure.debezium.db-hostname}:5432/${infrastructure.debezium.db-name}
+    username: ${infrastructure.debezium.db-user}
+    password: ${infrastructure.debezium.db-password}
+
+  datasource:
+    url: jdbc:postgresql://${infrastructure.debezium.db-hostname}:5432/${infrastructure.debezium.db-name}
+    username: ${infrastructure.debezium.db-user}
+    password: ${infrastructure.debezium.db-password}
+    driver-class-name: org.postgresql.Driver
+
+  liquibase:
+    enabled: true
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+
+infrastructure:
+  debezium:
+    url: ${DEBEZIUM_URL:http://localhost:8083}
+    connector-name: bookstore-connector
+    db-hostname: postgres
+    db-port: 5432
+    db-user: ${POSTGRES_USER:bookstore_admin}
+    db-password: ${POSTGRES_PASSWORD:secure_password_123}
+    db-name: ${POSTGRES_DB:bookstore_db}
