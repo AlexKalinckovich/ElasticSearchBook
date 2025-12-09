@@ -1,0 +1,207 @@
+databaseChangeLog:
+  - changeSet:
+      id: 1-create-update-trigger-function
+      author: bookstore-dev
+      changes:
+        - sql:
+            dbms: postgresql
+            sql: |
+              CREATE OR REPLACE FUNCTION update_updated_at_column()
+              RETURNS TRIGGER AS $$
+              BEGIN
+                  NEW.updated_at = NOW();
+                  RETURN NEW;
+              END;
+              $$ language 'plpgsql';
+
+  - changeSet:
+      id: 2-create-authors-table
+      author: bookstore-dev
+      changes:
+        - createTable:
+            tableName: authors
+            columns:
+              - column:
+                  name: id
+                  type: bigserial
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: full_name
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: biography
+                  type: text
+
+  - changeSet:
+      id: 3-create-categories-table
+      author: bookstore-dev
+      changes:
+        - createTable:
+            tableName: categories
+            columns:
+              - column:
+                  name: id
+                  type: bigserial
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: name
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+                    unique: true
+              - column:
+                  name: description
+                  type: text
+
+  - changeSet:
+      id: 4-create-books-table
+      author: bookstore-dev
+      changes:
+        - createTable:
+            tableName: books
+            columns:
+              - column:
+                  name: id
+                  type: bigserial
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: isbn
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+                    unique: true
+              - column:
+                  name: title
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: description
+                  type: text
+              - column:
+                  name: price
+                  type: decimal(10, 2)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: active
+                  type: boolean
+                  defaultValueBoolean: true
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamp
+                  defaultValueComputed: CURRENT_TIMESTAMP
+              - column:
+                  name: updated_at
+                  type: timestamp
+                  defaultValueComputed: CURRENT_TIMESTAMP
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: "0"
+
+  - changeSet:
+      id: 5-add-book-constraints-and-indexes
+      author: bookstore-dev
+      changes:
+        - addCheckConstraint:
+            tableName: books
+            constraintName: check_price_positive
+            constraintBody: price >= 0
+
+        - createIndex:
+            tableName: books
+            indexName: idx_books_price
+            columns:
+              - column:
+                  name: price
+
+        - createIndex:
+            tableName: books
+            indexName: idx_books_active
+            columns:
+              - column:
+                  name: active
+
+        - createIndex:
+            tableName: books
+            indexName: idx_books_created_at
+            columns:
+              - column:
+                  name: created_at
+        - createIndex:
+            tableName: books
+            indexName: idx_books_updated_at
+            columns:
+              - column:
+                  name: updated_at
+
+  - changeSet:
+      id: 6-attach-triggers
+      author: bookstore-dev
+      changes:
+        - sql:
+            dbms: postgresql
+            sql: |
+              CREATE TRIGGER update_books_updated_at
+              BEFORE UPDATE ON books
+              FOR EACH ROW
+              EXECUTE FUNCTION update_updated_at_column();
+
+  - changeSet:
+      id: 7-create-join-tables
+      author: bookstore-dev
+      changes:
+        - createTable:
+            tableName: book_authors
+            columns:
+              - column:
+                  name: book_id
+                  type: bigint
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_ba_book
+                    references: books(id)
+              - column:
+                  name: author_id
+                  type: bigint
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_ba_author
+                    references: authors(id)
+        - addPrimaryKey:
+            tableName: book_authors
+            columnNames: book_id, author_id
+            constraintName: pk_book_authors
+
+        - createTable:
+            tableName: book_categories
+            columns:
+              - column:
+                  name: book_id
+                  type: bigint
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_bc_book
+                    references: books(id)
+              - column:
+                  name: category_id
+                  type: bigint
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_bc_category
+                    references: categories(id)
+        - addPrimaryKey:
+            tableName: book_categories
+            columnNames: book_id, category_id
+            constraintName: pk_book_categories

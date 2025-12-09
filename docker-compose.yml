@@ -1,17 +1,25 @@
 version: '3.8'
 
+networks:
+  bookstore-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  kafka_data:
+  zookeeper_data:
+  esdata01:
+  kibanadata:
+
 services:
   postgres:
     image: postgres:15-alpine
     container_name: bookstore-postgres
-    command:
-      - "postgres"
-      - "-c"
-      - "wal_level=logical"
     environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: bookstore_admin
+      POSTGRES_PASSWORD: secure_password_123
+      POSTGRES_DB: bookstore_db
+    command: ["postgres", "-c", "wal_level=logical"]
     ports:
       - "5432:5432"
     volumes:
@@ -19,25 +27,31 @@ services:
     networks:
       - bookstore-network
 
-  kafka:
-    image: confluentinc/cp-kafka:7.5.0
-    container_name: bookstore-kafka
-    env_file:
-      - .env
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.8.0
+    container_name: bookstore-zookeeper
     environment:
-      CLUSTER_ID: ${KAFKA_CLUSTER_ID}
-      KAFKA_NODE_ID: ${KAFKA_NODE_ID}
-      KAFKA_CLUSTER_ID: ${KAFKA_CLUSTER_ID}
-      KAFKA_PROCESS_ROLES: ${KAFKA_PROCESS_ROLES}
-      KAFKA_CONTROLLER_QUORUM_VOTERS: ${KAFKA_CONTROLLER_QUORUM_VOTERS}
-      KAFKA_LISTENERS: ${KAFKA_LISTENERS}
-      KAFKA_ADVERTISED_LISTENERS: ${KAFKA_ADVERTISED_LISTENERS}
-      KAFKA_CONTROLLER_LISTENER_NAMES: ${KAFKA_CONTROLLER_LISTENER_NAMES}
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
-      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+    volumes:
+      - zookeeper_data:/var/lib/zookeeper/data
+    networks:
+      - bookstore-network
+
+  kafka:
+    image: confluentinc/cp-kafka:7.8.0
+    container_name: bookstore-kafka
+    depends_on:
+      - zookeeper
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENERS: PLAINTEXT://:9092
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
     ports:
       - "9092:9092"
     volumes:
@@ -46,46 +60,34 @@ services:
       - bookstore-network
 
   elasticsearch:
-    image: docker.elastic.co/elasticsearch/elasticsearch:${ELASTIC_VERSION}
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.1
     container_name: bookstore-elastic
     environment:
       discovery.type: single-node
-      ES_JAVA_OPTS: "-Xms512m -Xmx512m"
-      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD}
       xpack.security.enabled: "false"
+      ES_JAVA_OPTS: "-Xms512m -Xmx512m"
     ports:
       - "9200:9200"
     volumes:
-      - elastic_data:/usr/share/elasticsearch/data
+      - esdata01:/usr/share/elasticsearch/data
     networks:
       - bookstore-network
 
   debezium:
-    image: debezium/connect:${DEBEZIUM_VERSION}
+    image: debezium/connect:2.4
     container_name: bookstore-debezium
-    ports:
-      - "8083:8083"
-    environment:
-      BOOTSTRAP_SERVERS: kafka:9092
-      GROUP_ID: ${CONNECT_GROUP_ID}
-      CONFIG_STORAGE_TOPIC: ${CONFIG_STORAGE_TOPIC}
-      OFFSET_STORAGE_TOPIC: ${OFFSET_STORAGE_TOPIC}
-      STATUS_STORAGE_TOPIC: ${STATUS_STORAGE_TOPIC}
-      CONNECT_KEY_CONVERTER: org.apache.kafka.connect.json.JsonConverter
-      CONNECT_VALUE_CONVERTER: org.apache.kafka.connect.json.JsonConverter
-      CONNECT_KEY_CONVERTER_SCHEMAS_ENABLE: "false"
-      CONNECT_VALUE_CONVERTER_SCHEMAS_ENABLE: "false"
     depends_on:
       - kafka
       - postgres
+    environment:
+      BOOTSTRAP_SERVERS: kafka:9092
+      GROUP_ID: bookstore-connect-cluster
+      CONFIG_STORAGE_TOPIC: connect_configs
+      OFFSET_STORAGE_TOPIC: connect_offsets
+      STATUS_STORAGE_TOPIC: connect_statuses
+      CONNECT_KEY_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+      CONNECT_VALUE_CONVERTER: org.apache.kafka.connect.json.JsonConverter
+    ports:
+      - "8083:8083"
     networks:
       - bookstore-network
-
-networks:
-  bookstore-network:
-    driver: bridge
-
-volumes:
-  postgres_data:
-  kafka_data:
-  elastic_data:

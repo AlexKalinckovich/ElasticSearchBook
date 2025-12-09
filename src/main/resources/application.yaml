@@ -1,4 +1,7 @@
 spring:
+  config:
+    import:
+      - optional:file:.env
   application:
     name: bookstore-service
 
@@ -15,9 +18,14 @@ spring:
 
   liquibase:
     enabled: true
-    change-log: classpath:db/changelog/db.changelog-master.yaml
+    change-log: classpath:db/changelog/changelog-master.yml
 
 infrastructure:
+  elasticsearch:
+    url: ${ELASTICSEARCH_URL:http://localhost:9200}
+    username: ${ELASTICSEARCH_USERNAME:elastic}
+    password: ${ELASTICSEARCH_PASSWORD:ProductionSecret_2024!}
+
   debezium:
     url: ${DEBEZIUM_URL:http://localhost:8083}
     connector-name: bookstore-connector
