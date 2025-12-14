@@ -24,7 +24,6 @@ public class Book {
     private boolean active;
 
     @CreatedDate
-
     private Instant createdAt;
 
     @LastModifiedDate
